@@ -9,6 +9,7 @@ import {
   Sidebar,
   WelcomeScreen,
   getSceneVersion,
+  loadFromBlob,
   newElementWith,
   serializeAsJSON,
 } from "@excalidraw/excalidraw";
@@ -42,8 +43,11 @@ import {
   saveMeta,
   saveScene,
 } from "@/lib/store";
+import { getPdfPageCount, isPdf, pdfToScene } from "@/lib/pdf";
+import { sceneToPdf } from "@/lib/exportPdf";
 import {
   ArchiveIcon,
+  FileIcon,
   DownloadIcon,
   HighlighterIcon,
   PagesIcon,
@@ -529,9 +533,102 @@ export default function Editor() {
       downloadJSON(file, `vdraw-backup-${new Date().toISOString().slice(0, 10)}.vdraw`);
     },
 
-    importFile: async () => {
-      const file = await pickFile(".vdraw,.json,.excalidraw,application/json");
+    /** PDF -> new page with every PDF page as a locked image */
+    importPdf: async (given?: File) => {
+      const file = given ?? (await pickFile(".pdf,application/pdf"));
       if (!file) return;
+      const api = apiRef.current;
+      try {
+        const total = await getPdfPageCount(file);
+        if (total > 80 && !confirm(`This PDF has ${total} pages. Importing may take a while. Continue?`)) return;
+        await flush();
+        const data = await pdfToScene(file, (done, n) =>
+          api?.setToast({ message: `Importing PDF… ${done}/${n}`, duration: 60_000 }),
+        );
+        const m = metaRef.current!;
+        const page = newPage(file.name.replace(/\.pdf$/i, "") || "PDF");
+        await saveScene(page.id, data);
+        const next = {
+          ...m,
+          workspaces: m.workspaces.map((w) =>
+            w.id === m.activeWorkspaceId ? { ...w, pages: [...w.pages, page] } : w,
+          ),
+        };
+        await openPage(m.activeWorkspaceId, page.id, next);
+        setTimeout(
+          () => apiRef.current?.setToast({ message: `PDF imported: ${total} page(s)`, duration: 2500 }),
+          300,
+        );
+      } catch (err) {
+        console.error(err);
+        api?.setToast(null);
+        alert("Could not read this PDF. It may be damaged or password protected.");
+      }
+    },
+
+    /** current page (incl. PDF annotations) -> .pdf download */
+    savePdf: async () => {
+      const api = apiRef.current;
+      if (!api) return;
+      const elements = api.getSceneElements();
+      if (!elements.length) {
+        alert("This page is empty, nothing to save.");
+        return;
+      }
+      try {
+        const bytes = await sceneToPdf(elements, api.getFiles(), (done, n) =>
+          api.setToast({ message: `Saving PDF… ${done}/${n}`, duration: 60_000 }),
+        );
+        const m = metaRef.current!;
+        const ws = m.workspaces.find((w) => w.id === m.activeWorkspaceId);
+        const page = ws?.pages.find((p) => p.id === m.activePageId);
+        const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${safeFilename(page?.name ?? "vdraw")}.pdf`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        api.setToast({ message: "PDF saved", duration: 2000 });
+      } catch (err) {
+        console.error(err);
+        api.setToast(null);
+        alert("Could not create the PDF.");
+      }
+    },
+
+    /** Open: .pdf / .vdraw / .excalidraw / Excalidraw PNG & SVG */
+    openFile: async (given?: File) => {
+      const file =
+        given ?? (await pickFile(".pdf,.vdraw,.excalidraw,.json,.png,.svg,application/pdf"));
+      if (!file) return;
+      if (isPdf(file)) return actions.importPdf(file);
+      if (/\.vdraw$/i.test(file.name)) return actions.importFile(file);
+
+      const api = apiRef.current;
+      if (!api) return;
+      try {
+        const hasContent = api.getSceneElements().length > 0;
+        const data = await loadFromBlob(file, api.getAppState(), api.getSceneElements());
+        if (hasContent && !confirm("Replace the content of this page with the opened file?")) return;
+        api.addFiles(Object.values(data.files ?? {}));
+        api.updateScene({
+          elements: data.elements,
+          appState: {
+            viewBackgroundColor: data.appState.viewBackgroundColor,
+          },
+          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+        });
+        api.setViewport({ target: data.elements.filter((e) => !e.isDeleted), fit: "scale-down" });
+      } catch {
+        alert("Unsupported file. Open a .pdf, .vdraw, .excalidraw, or an Excalidraw PNG/SVG.");
+      }
+    },
+
+    importFile: async (given?: File) => {
+      const file = given ?? (await pickFile(".vdraw,.json,.excalidraw,.pdf,application/json,application/pdf"));
+      if (!file) return;
+      if (isPdf(file)) return actions.importPdf(file);
       let data: { type?: string } & Record<string, unknown>;
       try {
         data = JSON.parse(await file.text());
@@ -573,9 +670,38 @@ export default function Editor() {
         return;
       }
 
-      alert("Unrecognized file. Expected a .vdraw workspace/backup or an .excalidraw scene.");
+      alert("Unrecognized file. Expected a .vdraw workspace/backup, .excalidraw scene or .pdf.");
     },
   };
+
+  const actionsRef = useRef(actions);
+  useEffect(() => {
+    actionsRef.current = actions;
+  });
+
+  // Cmd/Ctrl+O -> our Open (supports PDF); dropping a PDF on the canvas imports it
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        e.stopPropagation();
+        void actionsRef.current.openFile();
+      }
+    };
+    const onDrop = (e: DragEvent) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (!file || !(isPdf(file) || /\.vdraw$/i.test(file.name))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void actionsRef.current.importFile(file);
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("drop", onDrop, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("drop", onDrop, true);
+    };
+  }, []);
 
   // ---------- render ----------
 
@@ -630,8 +756,20 @@ export default function Editor() {
         )}
       >
         <MainMenu>
-          <MainMenu.DefaultItems.LoadScene />
+          <MainMenu.Item
+            icon={<FileIcon />}
+            shortcut="Cmd+O"
+            onSelect={() => void actions.openFile()}
+          >
+            Open…
+          </MainMenu.Item>
+          <MainMenu.Item icon={<FileIcon />} onSelect={() => void actions.importPdf()}>
+            Import PDF…
+          </MainMenu.Item>
           <MainMenu.DefaultItems.SaveToActiveFile />
+          <MainMenu.Item icon={<DownloadIcon />} onSelect={() => void actions.savePdf()}>
+            Save as PDF…
+          </MainMenu.Item>
           <MainMenu.DefaultItems.Export />
           <MainMenu.DefaultItems.SaveAsImage />
           <MainMenu.DefaultItems.SearchMenu />
@@ -676,7 +814,13 @@ export default function Editor() {
               Use Export workspace to keep a copy.
             </WelcomeScreen.Center.Heading>
             <WelcomeScreen.Center.Menu>
-              <WelcomeScreen.Center.MenuItemLoadScene />
+              <WelcomeScreen.Center.MenuItem
+                icon={<FileIcon />}
+                shortcut="Cmd+O"
+                onSelect={() => void actions.openFile()}
+              >
+                Open (PDF, .vdraw, .excalidraw)
+              </WelcomeScreen.Center.MenuItem>
               <WelcomeScreen.Center.MenuItem
                 icon={<UploadIcon />}
                 onSelect={() => void actions.importFile()}
@@ -740,5 +884,8 @@ export type EditorActions = {
   movePage: (wsId: string, fromId: string, toId: string) => void;
   exportWorkspace: (wsId?: string) => Promise<void>;
   backupAll: () => Promise<void>;
-  importFile: () => Promise<void>;
+  importFile: (file?: File) => Promise<void>;
+  importPdf: (file?: File) => Promise<void>;
+  openFile: (file?: File) => Promise<void>;
+  savePdf: () => Promise<void>;
 };

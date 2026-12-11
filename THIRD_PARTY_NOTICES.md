@@ -52,4 +52,6 @@ sold on their own.
 
 - Next.js, React — MIT
 - idb-keyval — Apache-2.0
+- pdfjs-dist (Mozilla PDF.js, reads PDFs; worker copied to `public/`) — Apache-2.0
+- pdf-lib (writes PDFs) — MIT
 - sharp (optional Next.js image tool, server side only) — Apache-2.0 / LGPL-3.0

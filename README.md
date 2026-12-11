@@ -6,7 +6,7 @@ plus **workspace** dan **multi-page**. Semua data tersimpan di browser (IndexedD
 ## Jalankan
 
 ```bash
-npm install        # otomatis copy font Excalidraw ke public/fonts (offline-ready)
+npm install        # otomatis copy font Excalidraw + worker PDF.js ke public/ (offline-ready)
 npm run dev        # http://localhost:3000
 npm run build && npm start
 ```
@@ -25,6 +25,12 @@ npm run build && npm start
   - `Cmd/Ctrl+F` (*Find on canvas*) cari teks di page yang sedang dibuka.
   - Kolom *Search all pages…* di sidebar mencari nama page, teks, dan nama frame di
     **semua workspace**; klik hasil untuk lompat ke page dan elemennya.
+- **PDF**:
+  - Buka PDF lewat *Open…* (`Cmd/Ctrl+O`), *Import PDF…*, atau drag & drop file ke canvas.
+    PDF masuk sebagai page baru; tiap halaman PDF jadi gambar terkunci yang bisa
+    dicoret, di-highlight, dan diberi teks/shape. Teks PDF ikut bisa di-search.
+  - *Save as PDF…* menyimpan page yang sedang dibuka ke PDF beserta coretannya
+    (ukuran kertas asli, satu halaman per halaman PDF). Page gambar biasa jadi 1 halaman PDF.
 - **Auto-save** tiap page ke IndexedDB (termasuk posisi zoom/scroll).
 - **Export / Import** (menu ☰):
   - *Export workspace…* → file `.vdraw` (semua page di workspace aktif)

@@ -167,7 +167,7 @@ export interface SearchHit {
   pageName: string;
   /** element to reveal; undefined when the page name itself matched */
   elementId?: string;
-  kind: "page" | "text" | "frame";
+  kind: "page" | "text" | "frame" | "pdf";
   snippet: string;
 }
 
@@ -178,6 +178,7 @@ type SearchableElement = {
   text?: string;
   originalText?: string;
   name?: string | null;
+  customData?: { vdrawPdf?: { page: number; text: string } };
 };
 
 function snippetAround(text: string, idx: number, len: number, radius = 36) {
@@ -206,8 +207,10 @@ export async function searchAll(meta: Meta, query: string, limit = 100): Promise
       const scene = await loadScene(page.id);
       for (const el of (scene?.elements ?? []) as SearchableElement[]) {
         if (el.isDeleted) continue;
-        const text =
-          el.type === "text"
+        const pdf = el.type === "image" ? el.customData?.vdrawPdf : undefined;
+        const text = pdf
+          ? pdf.text
+          : el.type === "text"
             ? (el.originalText ?? el.text ?? "")
             : el.type === "frame" || el.type === "magicframe"
               ? (el.name ?? "")
@@ -217,8 +220,8 @@ export async function searchAll(meta: Meta, query: string, limit = 100): Promise
         hits.push({
           ...base,
           elementId: el.id,
-          kind: el.type === "text" ? "text" : "frame",
-          snippet: snippetAround(text, idx, q.length),
+          kind: pdf ? "pdf" : el.type === "text" ? "text" : "frame",
+          snippet: (pdf ? `p.${pdf.page}: ` : "") + snippetAround(text, idx, q.length),
         });
         if (hits.length >= limit) return hits;
       }

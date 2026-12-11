@@ -110,7 +110,7 @@ function SearchResults({
             <Highlight text={h.snippet} query={query} />
           </span>
           <span className="vdraw-search-path">
-            {h.kind === "frame" ? "Frame · " : h.kind === "page" ? "Page · " : ""}
+            {h.kind === "frame" ? "Frame · " : h.kind === "page" ? "Page · " : h.kind === "pdf" ? "PDF · " : ""}
             {h.workspaceName} / {h.pageName}
           </span>
         </button>
