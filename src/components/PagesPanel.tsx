@@ -1,0 +1,231 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { Meta } from "@/lib/store";
+import type { EditorActions } from "./Editor";
+import {
+  ArchiveIcon,
+  ChevronIcon,
+  CopyIcon,
+  DownloadIcon,
+  EditIcon,
+  FolderIcon,
+  PlusIcon,
+  TrashIcon,
+  UploadIcon,
+} from "./icons";
+
+function InlineEdit({
+  value,
+  onDone,
+}: {
+  value: string;
+  onDone: (v: string | null) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const finish = (v: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(v);
+  };
+  return (
+    <input
+      ref={ref}
+      className="vdraw-input"
+      defaultValue={value}
+      onClick={(e) => e.stopPropagation()}
+      onBlur={(e) => finish(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") finish(e.currentTarget.value);
+        if (e.key === "Escape") finish(null);
+      }}
+    />
+  );
+}
+
+function IconBtn({
+  title,
+  onClick,
+  children,
+  danger,
+}: {
+  title: string;
+  onClick: () => void;
+  children: React.ReactNode;
+  danger?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={`vdraw-icon-btn${danger ? " is-danger" : ""}`}
+      title={title}
+      aria-label={title}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+export interface PanelUIState {
+  expanded: Set<string>;
+  setExpanded: React.Dispatch<React.SetStateAction<Set<string>>>;
+  editing: string | null;
+  setEditing: (id: string | null) => void;
+}
+
+export function PagesPanel({
+  meta,
+  actions,
+  ui,
+}: {
+  meta: Meta;
+  actions: EditorActions;
+  ui: PanelUIState;
+}) {
+  const { expanded, setExpanded, editing, setEditing } = ui;
+  const [dragId, setDragId] = useState<string | null>(null);
+
+  const toggle = (id: string) =>
+    setExpanded((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  return (
+    <div className="vdraw-panel">
+      <div className="vdraw-panel-actions">
+        <button type="button" className="vdraw-btn is-primary" onClick={() => setEditing(actions.createWorkspace())}>
+          <PlusIcon /> New workspace
+        </button>
+        <button type="button" className="vdraw-btn" title="Import .vdraw / .excalidraw" onClick={() => void actions.importFile()}>
+          <UploadIcon /> Import
+        </button>
+      </div>
+
+      <div className="vdraw-tree">
+        {meta.workspaces.map((ws) => {
+          const isOpen = expanded.has(ws.id);
+          const isActiveWs = ws.id === meta.activeWorkspaceId;
+          return (
+            <div key={ws.id} className={`vdraw-ws${isActiveWs ? " is-active" : ""}`}>
+              <div
+                className="vdraw-row vdraw-ws-row"
+                onClick={() => toggle(ws.id)}
+                onDoubleClick={() => setEditing(ws.id)}
+              >
+                <ChevronIcon className={`vdraw-chevron${isOpen ? " is-open" : ""}`} />
+                <FolderIcon className="vdraw-row-icon" />
+                {editing === ws.id ? (
+                  <InlineEdit
+                    value={ws.name}
+                    onDone={(v) => {
+                      if (v !== null) actions.renameWorkspace(ws.id, v);
+                      setEditing(null);
+                    }}
+                  />
+                ) : (
+                  <span className="vdraw-row-label">{ws.name}</span>
+                )}
+                <span className="vdraw-row-count">{ws.pages.length}</span>
+                <span className="vdraw-row-tools">
+                  <IconBtn title="Add page" onClick={() => setEditing(actions.addPage(ws.id))}>
+                    <PlusIcon />
+                  </IconBtn>
+                  <IconBtn title="Rename workspace" onClick={() => setEditing(ws.id)}>
+                    <EditIcon />
+                  </IconBtn>
+                  <IconBtn title="Export workspace (.vdraw)" onClick={() => void actions.exportWorkspace(ws.id)}>
+                    <DownloadIcon />
+                  </IconBtn>
+                  <IconBtn title="Delete workspace" danger onClick={() => void actions.deleteWorkspace(ws.id)}>
+                    <TrashIcon />
+                  </IconBtn>
+                </span>
+              </div>
+
+              {isOpen && (
+                <div className="vdraw-pages">
+                  {ws.pages.map((p) => {
+                    const isActive = p.id === meta.activePageId;
+                    return (
+                      <div
+                        key={p.id}
+                        className={`vdraw-row vdraw-page-row${isActive ? " is-active" : ""}${
+                          dragId === p.id ? " is-dragging" : ""
+                        }`}
+                        draggable={editing !== p.id}
+                        onDragStart={(e) => {
+                          setDragId(p.id);
+                          e.dataTransfer.effectAllowed = "move";
+                        }}
+                        onDragOver={(e) => {
+                          if (dragId && ws.pages.some((x) => x.id === dragId)) e.preventDefault();
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (dragId) actions.movePage(ws.id, dragId, p.id);
+                          setDragId(null);
+                        }}
+                        onDragEnd={() => setDragId(null)}
+                        onClick={() => actions.openPage(ws.id, p.id)}
+                        onDoubleClick={() => setEditing(p.id)}
+                      >
+                        {editing === p.id ? (
+                          <InlineEdit
+                            value={p.name}
+                            onDone={(v) => {
+                              if (v !== null) actions.renamePage(ws.id, p.id, v);
+                              setEditing(null);
+                            }}
+                          />
+                        ) : (
+                          <span className="vdraw-row-label">{p.name}</span>
+                        )}
+                        <span className="vdraw-row-tools">
+                          <IconBtn title="Rename page" onClick={() => setEditing(p.id)}>
+                            <EditIcon />
+                          </IconBtn>
+                          <IconBtn title="Duplicate page" onClick={() => void actions.duplicatePage(ws.id, p.id)}>
+                            <CopyIcon />
+                          </IconBtn>
+                          <IconBtn title="Delete page" danger onClick={() => void actions.deletePage(ws.id, p.id)}>
+                            <TrashIcon />
+                          </IconBtn>
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <button type="button" className="vdraw-add-page" onClick={() => setEditing(actions.addPage(ws.id))}>
+                    <PlusIcon /> Add page
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="vdraw-panel-footer">
+        <button type="button" className="vdraw-btn" onClick={() => void actions.backupAll()}>
+          <ArchiveIcon /> Backup all workspaces
+        </button>
+        <p className="vdraw-hint">
+          Saved automatically in this browser. Export a workspace (.vdraw) to move it to another
+          device, then Import it there. Double-click a name to rename, drag pages to reorder.
+        </p>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,37 @@
+# vdraw
+
+Whiteboard gratis ala Excalidraw (pakai library open-source `@excalidraw/excalidraw`, MIT)
+plus **workspace** dan **multi-page**. Semua data tersimpan di browser (IndexedDB), tanpa server/login.
+
+## Jalankan
+
+```bash
+npm install        # otomatis copy font Excalidraw ke public/fonts (offline-ready)
+npm run dev        # http://localhost:3000
+npm run build && npm start
+```
+
+## Fitur
+
+- UI board Excalidraw lengkap: semua tool, stroke/background, stroke width, pressure, font,
+  opacity, zoom in/out, minimap, dark mode, library, export PNG/SVG, shortcut keyboard.
+- **Workspace & page**: tombol nama workspace di kanan atas membuka sidebar
+  (buat / rename (double-click) / hapus / duplikat / drag untuk urutkan page).
+  Tab page di bagian bawah untuk pindah page cepat dan `+` untuk page baru.
+- **Auto-save** tiap page ke IndexedDB (termasuk posisi zoom/scroll).
+- **Export / Import** (menu ☰):
+  - *Export workspace…* → file `.vdraw` (semua page di workspace aktif)
+  - *Backup all workspaces* → satu file `.vdraw` berisi semua workspace
+  - *Import workspace…* → terima `.vdraw` (workspace/backup) atau `.excalidraw` (jadi page baru)
+  - *Open* / *Save to…* bawaan Excalidraw tetap ada untuk satu page.
+
+## Struktur
+
+- `src/components/Editor.tsx`: canvas, menu, footer tab, logika simpan & export/import
+- `src/components/PagesPanel.tsx`: sidebar workspace & page
+- `src/lib/store.ts`: model data + IndexedDB + format file `.vdraw`
+
+## Lisensi
+
+MIT (lihat `LICENSE`). Bebas dipakai, diubah, dan di-deploy gratis, termasuk komersial.
+Komponen pihak ketiga (Excalidraw, font, dll.) dan lisensinya ada di `THIRD_PARTY_NOTICES.md`.
