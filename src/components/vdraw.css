@@ -20,9 +20,16 @@
 }
 
 .vdraw-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.875rem;
   font-family: Excalifont, Virgil, cursive;
   font-size: 2.75rem;
   color: var(--color-primary);
+}
+.vdraw-logo img {
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(105, 101, 219, 0.3);
 }
 
 /* ---------- sidebar ---------- */

@@ -1,17 +1,69 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
+// favicon.ico, icon.svg, apple-icon.png, opengraph-image.png and twitter-image.png
+// in this folder are picked up automatically by Next.js.
 export const metadata: Metadata = {
-  title: "vdraw",
-  description: "Free whiteboard with workspaces and pages, saved in your browser.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: SITE_TITLE,
+    template: `%s — ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: [
+    "whiteboard",
+    "online whiteboard",
+    "free whiteboard",
+    "excalidraw alternative",
+    "hand-drawn diagrams",
+    "sketch",
+    "annotate PDF",
+    "highlight PDF",
+    "PDF annotation",
+    "drawing app",
+    "papan tulis online",
+    "coret PDF",
+  ],
+  authors: [{ name: "Viery Nugroho" }],
+  creator: "Viery Nugroho",
+  category: "design",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large" },
+  },
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: "default" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // the canvas handles pinch-zoom itself
   maximumScale: 1,
   userScalable: false,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#121212" },
+  ],
+  colorScheme: "light dark",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -56,6 +56,7 @@ import {
 } from "./icons";
 import { PagesPanel } from "./PagesPanel";
 import { useDialog } from "./Dialog";
+import Splash from "./Splash";
 
 type Elements = readonly { id: string; type: string; isDeleted: boolean; fileId?: string | null }[];
 
@@ -769,7 +770,7 @@ export default function Editor() {
   // ---------- render ----------
 
   if (!meta || !scene || !activeWs) {
-    return <div className="vdraw-loading">Loading…</div>;
+    return <Splash />;
   }
 
   return (
@@ -870,7 +871,11 @@ export default function Editor() {
           <WelcomeScreen.Hints.HelpHint />
           <WelcomeScreen.Center>
             <WelcomeScreen.Center.Logo>
-              <span className="vdraw-logo">vdraw</span>
+              <span className="vdraw-logo">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/logo.svg" alt="" width={52} height={52} />
+                vdraw
+              </span>
             </WelcomeScreen.Center.Logo>
             <WelcomeScreen.Center.Heading>
               Your drawings are saved locally in your browser.

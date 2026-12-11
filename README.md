@@ -11,6 +11,12 @@ npm run dev        # http://localhost:3000
 npm run build && npm start
 ```
 
+## Deploy & SEO
+
+Di Vercel tidak perlu set apa-apa: domain production terbaca otomatis untuk canonical URL,
+`sitemap.xml`, `robots.txt`, dan gambar share (Open Graph). Kalau pakai domain sendiri,
+set env `NEXT_PUBLIC_SITE_URL=https://domainkamu.com`.
+
 ## Fitur
 
 - UI board Excalidraw lengkap: semua tool, stroke/background, stroke width, pressure, font,
