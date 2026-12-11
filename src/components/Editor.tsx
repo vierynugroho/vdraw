@@ -155,7 +155,6 @@ export default function Editor() {
   // stylus mode (Excalidraw "pen mode"): only a pen draws, fingers pan & zoom
   const [penMode, setPenMode] = useState(() => localStorage.getItem(PEN_MODE_KEY) === "1");
   const penRef = useRef(penMode);
-  const [hasTouch] = useState(() => navigator.maxTouchPoints > 0);
 
   const { canInstall, install } = useInstallPrompt();
 
@@ -651,6 +650,16 @@ export default function Editor() {
             </>
           ),
         });
+      } else if (result === "mac-safari") {
+        await dialog.alert({
+          title: "Install vdraw",
+          message: (
+            <>
+              In Safari, open the <b>File</b> menu (or the <b>Share</b> button) and choose{" "}
+              <b>Add to Dock</b>.
+            </>
+          ),
+        });
       }
     },
 
@@ -857,17 +866,19 @@ export default function Editor() {
                   onClick={() => setHighlighterMode(true, c)}
                 />
               ))}
-            {(hasTouch || penMode) && (
-              <button
-                type="button"
-                className={`vdraw-hl-btn${penMode ? " is-active" : ""}`}
-                title={penMode ? "Stylus mode on — only the pen draws" : "Stylus mode — ignore finger/palm touches"}
-                aria-pressed={penMode}
-                onClick={actions.toggleStylus}
-              >
-                <StylusIcon width={18} height={18} />
-              </button>
-            )}
+            <button
+              type="button"
+              className={`vdraw-hl-btn${penMode ? " is-active" : ""}`}
+              title={
+                penMode
+                  ? "Stylus mode on — only the pen draws, fingers pan & zoom"
+                  : "Stylus mode — only a pen/stylus draws (for tablets, iPad, drawing tablets)"
+              }
+              aria-pressed={penMode}
+              onClick={actions.toggleStylus}
+            >
+              <StylusIcon width={18} height={18} />
+            </button>
           </div>
         )}
         renderTopRightUI={(isMobile) => (

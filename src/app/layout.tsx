@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import ServiceWorker from "@/components/ServiceWorker";
+import { INSTALL_CAPTURE_SCRIPT } from "@/components/useInstallPrompt";
 import {
   AUTHOR_NAME,
   AUTHOR_URL,
@@ -76,6 +77,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
+      <head>
+        {/* plain inline script (runs before any bundle): catch the browser's install
+            prompt even if it fires before the app has loaded */}
+        <script dangerouslySetInnerHTML={{ __html: INSTALL_CAPTURE_SCRIPT }} />
+      </head>
       <body>
         {/* serve Excalidraw fonts from /fonts (copied from node_modules) instead of a CDN */}
         <Script id="excalidraw-assets" strategy="beforeInteractive">
