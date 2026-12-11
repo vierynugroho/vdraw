@@ -1,4 +1,4 @@
-import { del, get, set } from "idb-keyval";
+import { del, get, keys, set } from "idb-keyval";
 
 export type Theme = "light" | "dark";
 
@@ -39,6 +39,8 @@ export interface WorkspaceFile {
   workspace: {
     name: string;
     pages: { name: string; scene: SceneData | null }[];
+    /** original PDF files referenced by the pages, base64 by source id */
+    pdfs?: Record<string, string>;
   };
 }
 
@@ -52,6 +54,8 @@ export interface BackupFile {
 const META_KEY = "vdraw:meta";
 const LIBRARY_KEY = "vdraw:library";
 const sceneKey = (pageId: string) => `vdraw:scene:${pageId}`;
+const PDF_PREFIX = "vdraw:pdf:";
+const pdfKey = (sourceId: string) => `${PDF_PREFIX}${sourceId}`;
 
 export const uid = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -92,6 +96,49 @@ export const saveScene = (pageId: string, scene: SceneData) =>
 
 export const deleteScene = (pageId: string) => del(sceneKey(pageId));
 
+// ---------- original PDF files (kept so "Save as PDF" can reuse the vector pages) ----------
+
+export const savePdfSource = (sourceId: string, bytes: Uint8Array) => set(pdfKey(sourceId), bytes);
+
+export const loadPdfSource = (sourceId: string) =>
+  get<Uint8Array>(pdfKey(sourceId)).then((b) => b ?? null);
+
+/** source ids of the original PDFs used by a page */
+export function pdfSourceIds(scene: SceneData | null): string[] {
+  const ids = new Set<string>();
+  for (const el of (scene?.elements ?? []) as {
+    isDeleted?: boolean;
+    customData?: { vdrawPdf?: { sourceId?: string } };
+  }[]) {
+    const id = el.customData?.vdrawPdf?.sourceId;
+    if (id && !el.isDeleted) ids.add(id);
+  }
+  return [...ids];
+}
+
+/** deletes stored PDFs no page refers to anymore */
+export async function gcPdfSources(meta: Meta) {
+  const used = new Set<string>();
+  for (const ws of meta.workspaces)
+    for (const p of ws.pages) pdfSourceIds(await loadScene(p.id)).forEach((id) => used.add(id));
+  const all = (await keys()).filter((k): k is string => typeof k === "string" && k.startsWith(PDF_PREFIX));
+  await Promise.all(all.filter((k) => !used.has(k.slice(PDF_PREFIX.length))).map((k) => del(k)));
+}
+
+function bytesToBase64(bytes: Uint8Array) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function base64ToBytes(b64: string) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
 export const loadLibrary = () =>
   get<unknown[]>(LIBRARY_KEY).then((l) => l ?? []);
 
@@ -106,7 +153,12 @@ export async function buildWorkspaceExport(
   const pages = await Promise.all(
     ws.pages.map(async (p) => ({ name: p.name, scene: await loadScene(p.id) })),
   );
-  return { name: ws.name, pages };
+  const pdfs: Record<string, string> = {};
+  for (const id of new Set(pages.flatMap((p) => pdfSourceIds(p.scene)))) {
+    const bytes = await loadPdfSource(id);
+    if (bytes) pdfs[id] = bytesToBase64(bytes);
+  }
+  return { name: ws.name, pages, ...(Object.keys(pdfs).length ? { pdfs } : {}) };
 }
 
 /** Writes imported workspace payloads to storage and returns the new workspaces. */
@@ -115,6 +167,13 @@ export async function materializeWorkspaces(
 ): Promise<Workspace[]> {
   const result: Workspace[] = [];
   for (const payload of payloads) {
+    for (const [id, b64] of Object.entries(payload.pdfs ?? {})) {
+      try {
+        await savePdfSource(id, base64ToBytes(b64));
+      } catch {
+        // a broken PDF copy only disables vector export for those pages
+      }
+    }
     const pages: PageMeta[] = [];
     for (const p of payload.pages ?? []) {
       const page = newPage(p.name || `Page ${pages.length + 1}`);

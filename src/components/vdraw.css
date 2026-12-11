@@ -547,3 +547,67 @@
     animation: none;
   }
 }
+
+/* ---------- top-right: install button ---------- */
+.vdraw-top-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.vdraw-install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: var(--lg-button-size, 2.25rem);
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: var(--border-radius-lg, 0.5rem);
+  background: var(--color-primary);
+  color: var(--color-surface-lowest, #fff);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: all;
+}
+.vdraw-install-btn:hover {
+  background: var(--color-primary-darker);
+}
+.excalidraw.theme--dark .vdraw-install-btn {
+  color: #121212;
+}
+
+/* ---------- credit ---------- */
+.vdraw-credit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  margin-top: 1.5rem;
+  font-size: 0.8rem;
+  color: var(--color-gray-50, #868e96);
+  pointer-events: all;
+}
+.vdraw-credit svg {
+  color: #e03131;
+}
+.vdraw-credit a,
+.vdraw-panel-credit a {
+  color: var(--color-primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+.vdraw-credit a:hover,
+.vdraw-panel-credit a:hover {
+  text-decoration: underline;
+}
+
+/* ---------- remove third-party branding from built-in UI ---------- */
+/* Help dialog: external docs/blog/GitHub/YouTube links */
+.excalidraw .HelpDialog__header {
+  display: none !important;
+}
+/* Library: "Browse libraries" link to the external library site */
+.excalidraw .library-menu-browse-button {
+  display: none !important;
+}

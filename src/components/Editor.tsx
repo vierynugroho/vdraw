@@ -30,6 +30,7 @@ import {
   type WorkspaceFile,
   buildWorkspaceExport,
   deleteScene,
+  gcPdfSources,
   downloadJSON,
   loadLibrary,
   loadMeta,
@@ -48,6 +49,10 @@ import { sceneToPdf } from "@/lib/exportPdf";
 import {
   ArchiveIcon,
   FileIcon,
+  HeartIcon,
+  InstallIcon,
+  LinkedInIcon,
+  StylusIcon,
   DownloadIcon,
   HighlighterIcon,
   PagesIcon,
@@ -57,6 +62,8 @@ import {
 import { PagesPanel } from "./PagesPanel";
 import { useDialog } from "./Dialog";
 import Splash from "./Splash";
+import { useInstallPrompt } from "./useInstallPrompt";
+import { AUTHOR_NAME, AUTHOR_URL, SUPPORT_URL } from "@/lib/site";
 
 type Elements = readonly { id: string; type: string; isDeleted: boolean; fileId?: string | null }[];
 
@@ -73,6 +80,7 @@ interface LoadedScene {
 }
 
 const SIDEBAR = "vdraw-pages";
+const PEN_MODE_KEY = "vdraw:penMode";
 const SAVE_DELAY = 300;
 
 export const HL_COLORS = ["#ffd43b", "#69db7c", "#ff8787", "#74c0fc", "#da77f2"];
@@ -144,6 +152,13 @@ export default function Editor() {
   const hlPrevStyleRef = useRef<ItemStyle | null>(null);
   const hlKnownRef = useRef<Set<string>>(new Set());
 
+  // stylus mode (Excalidraw "pen mode"): only a pen draws, fingers pan & zoom
+  const [penMode, setPenMode] = useState(() => localStorage.getItem(PEN_MODE_KEY) === "1");
+  const penRef = useRef(penMode);
+  const [hasTouch] = useState(() => navigator.maxTouchPoints > 0);
+
+  const { canInstall, install } = useInstallPrompt();
+
   // ---------- persistence ----------
 
   const commitMeta = useCallback((next: Meta) => {
@@ -169,6 +184,7 @@ export default function Editor() {
         ...(data?.appState ?? {}),
         theme,
         openSidebar: openSidebarRef.current,
+        penMode: penRef.current,
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       files: (data?.files ?? {}) as any,
@@ -338,6 +354,11 @@ export default function Editor() {
     (elements: Elements, appState: AppState, files: BinaryFiles) => {
       if (!pageId) return;
       openSidebarRef.current = appState.openSidebar;
+      if (appState.penMode !== penRef.current) {
+        penRef.current = appState.penMode;
+        setPenMode(appState.penMode);
+        localStorage.setItem(PEN_MODE_KEY, appState.penMode ? "1" : "0");
+      }
       // the scene update re-triggers onChange with the widened strokes
       if (processHighlights(elements, appState)) return;
 
@@ -446,6 +467,7 @@ export default function Editor() {
       } else {
         commitMeta(next);
       }
+      void gcPdfSources(metaRef.current!);
     },
 
     addPage: (wsId: string) => {
@@ -522,6 +544,7 @@ export default function Editor() {
       } else {
         commitMeta(next);
       }
+      void gcPdfSources(metaRef.current!);
     },
 
     movePage: (wsId: string, fromId: string, toId: string) =>
@@ -604,6 +627,33 @@ export default function Editor() {
       }
     },
 
+    toggleStylus: () => {
+      const api = apiRef.current;
+      if (!api) return;
+      const next = !penRef.current;
+      api.updateScene({ appState: { penMode: next }, captureUpdate: CaptureUpdateAction.NEVER });
+      api.setToast({
+        message: next
+          ? "Stylus mode on: only the pen draws, use fingers to pan & zoom"
+          : "Stylus mode off: fingers draw too",
+        duration: 3000,
+      });
+    },
+
+    install: async () => {
+      const result = await install();
+      if (result === "ios") {
+        await dialog.alert({
+          title: "Install vdraw",
+          message: (
+            <>
+              In Safari, tap the <b>Share</b> button, then choose <b>Add to Home Screen</b>.
+            </>
+          ),
+        });
+      }
+    },
+
     /** current page (incl. PDF annotations) -> .pdf download */
     savePdf: async () => {
       const api = apiRef.current;
@@ -678,7 +728,7 @@ export default function Editor() {
       } catch {
         await dialog.alert({
           title: "Unsupported file",
-          message: "Open a .pdf, .vdraw, .excalidraw, or a PNG/SVG exported from Excalidraw.",
+          message: "Open a PDF, a .vdraw file, or a drawing exported with an embedded scene.",
         });
       }
     },
@@ -693,7 +743,7 @@ export default function Editor() {
       } catch {
         await dialog.alert({
           title: "Invalid file",
-          message: "This file is not a valid .vdraw or .excalidraw file.",
+          message: "This file is not a valid vdraw file.",
         });
         return;
       }
@@ -733,7 +783,7 @@ export default function Editor() {
 
       await dialog.alert({
         title: "Unrecognized file",
-        message: "Expected a .vdraw workspace/backup, an .excalidraw scene, or a .pdf.",
+        message: "Expected a PDF or a .vdraw workspace / backup file.",
       });
     },
   };
@@ -807,17 +857,41 @@ export default function Editor() {
                   onClick={() => setHighlighterMode(true, c)}
                 />
               ))}
+            {(hasTouch || penMode) && (
+              <button
+                type="button"
+                className={`vdraw-hl-btn${penMode ? " is-active" : ""}`}
+                title={penMode ? "Stylus mode on — only the pen draws" : "Stylus mode — ignore finger/palm touches"}
+                aria-pressed={penMode}
+                onClick={actions.toggleStylus}
+              >
+                <StylusIcon width={18} height={18} />
+              </button>
+            )}
           </div>
         )}
-        renderTopRightUI={() => (
-          <Sidebar.Trigger
-            name={SIDEBAR}
-            icon={<PagesIcon width={18} height={18} />}
-            title="Workspaces & pages"
-            className="vdraw-pages-trigger"
-          >
-            <span className="vdraw-trigger-label">{activeWs.name}</span>
-          </Sidebar.Trigger>
+        renderTopRightUI={(isMobile) => (
+          <div className="vdraw-top-right">
+            {canInstall && (
+              <button
+                type="button"
+                className="vdraw-install-btn"
+                title="Install vdraw as an app"
+                onClick={() => void actions.install()}
+              >
+                <InstallIcon width={18} height={18} />
+                {!isMobile && <span>Install</span>}
+              </button>
+            )}
+            <Sidebar.Trigger
+              name={SIDEBAR}
+              icon={<PagesIcon width={18} height={18} />}
+              title="Workspaces & pages"
+              className="vdraw-pages-trigger"
+            >
+              <span className="vdraw-trigger-label">{activeWs.name}</span>
+            </Sidebar.Trigger>
+          </div>
         )}
       >
         <MainMenu>
@@ -831,11 +905,9 @@ export default function Editor() {
           <MainMenu.Item icon={<FileIcon />} onSelect={() => void actions.importPdf()}>
             Import PDF…
           </MainMenu.Item>
-          <MainMenu.DefaultItems.SaveToActiveFile />
           <MainMenu.Item icon={<DownloadIcon />} onSelect={() => void actions.savePdf()}>
             Save as PDF…
           </MainMenu.Item>
-          <MainMenu.DefaultItems.Export />
           <MainMenu.DefaultItems.SaveAsImage />
           <MainMenu.DefaultItems.SearchMenu />
           <MainMenu.Separator />
@@ -860,6 +932,18 @@ export default function Editor() {
           <MainMenu.Separator />
           <MainMenu.DefaultItems.Help />
           <MainMenu.DefaultItems.ClearCanvas />
+          {canInstall && (
+            <MainMenu.Item icon={<InstallIcon />} onSelect={() => void actions.install()}>
+              Install app
+            </MainMenu.Item>
+          )}
+          <MainMenu.Separator />
+          <MainMenu.ItemLink icon={<HeartIcon />} href={SUPPORT_URL} rel="noopener">
+            Support vdraw on Saweria
+          </MainMenu.ItemLink>
+          <MainMenu.ItemLink icon={<LinkedInIcon />} href={AUTHOR_URL} rel="noopener">
+            Made by {AUTHOR_NAME}
+          </MainMenu.ItemLink>
           <MainMenu.Separator />
           <MainMenu.DefaultItems.ToggleTheme allowSystemTheme={false} />
           <MainMenu.DefaultItems.ChangeCanvasBackground />
@@ -888,7 +972,7 @@ export default function Editor() {
                 shortcut="Cmd+O"
                 onSelect={() => void actions.openFile()}
               >
-                Open (PDF, .vdraw, .excalidraw)
+                Open PDF or file
               </WelcomeScreen.Center.MenuItem>
               <WelcomeScreen.Center.MenuItem
                 icon={<UploadIcon />}
@@ -898,6 +982,16 @@ export default function Editor() {
               </WelcomeScreen.Center.MenuItem>
               <WelcomeScreen.Center.MenuItemHelp />
             </WelcomeScreen.Center.Menu>
+            <div className="vdraw-credit">
+              Made with <HeartIcon width={13} height={13} /> by{" "}
+              <a href={AUTHOR_URL} target="_blank" rel="noopener">
+                {AUTHOR_NAME}
+              </a>
+              <span aria-hidden> · </span>
+              <a href={SUPPORT_URL} target="_blank" rel="noopener">
+                Support on Saweria
+              </a>
+            </div>
           </WelcomeScreen.Center>
         </WelcomeScreen>
 
@@ -957,4 +1051,6 @@ export type EditorActions = {
   importPdf: (file?: File) => Promise<void>;
   openFile: (file?: File) => Promise<void>;
   savePdf: () => Promise<void>;
+  toggleStylus: () => void;
+  install: () => Promise<void>;
 };

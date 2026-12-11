@@ -1,5 +1,5 @@
 import EditorLoader from "@/components/EditorLoader";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { AUTHOR_NAME, AUTHOR_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -13,6 +13,7 @@ const jsonLd = {
   isAccessibleForFree: true,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
   image: `${SITE_URL}/opengraph-image.png`,
+  author: { "@type": "Person", name: AUTHOR_NAME, url: AUTHOR_URL },
   featureList: [
     "Hand-drawn style whiteboard",
     "Workspaces with multiple pages",
@@ -21,6 +22,8 @@ const jsonLd = {
     "Search across all pages",
     "Export and import workspaces",
     "Works offline, no sign-up",
+    "Stylus mode for tablets",
+    "Installable as an app",
   ],
 };
 
@@ -42,6 +45,9 @@ export default function Home() {
             <li key={f}>{f}</li>
           ))}
         </ul>
+        <p>
+          Made by <a href={AUTHOR_URL}>{AUTHOR_NAME}</a>.
+        </p>
       </main>
       <noscript>
         <div className="vdraw-noscript">

@@ -35,14 +35,24 @@ set env `NEXT_PUBLIC_SITE_URL=https://domainkamu.com`.
   - Buka PDF lewat *Open…* (`Cmd/Ctrl+O`), *Import PDF…*, atau drag & drop file ke canvas.
     PDF masuk sebagai page baru; tiap halaman PDF jadi gambar terkunci yang bisa
     dicoret, di-highlight, dan diberi teks/shape. Teks PDF ikut bisa di-search.
-  - *Save as PDF…* menyimpan page yang sedang dibuka ke PDF beserta coretannya
-    (ukuran kertas asli, satu halaman per halaman PDF). Page gambar biasa jadi 1 halaman PDF.
+  - *Save as PDF…* memakai halaman PDF asli (teks tetap bisa diblok/di-copy, tajam,
+    file kecil) dengan coretan ditempel di atasnya. PDF asli disimpan di browser dan ikut
+    masuk ke file *Export workspace*. Page gambar biasa jadi 1 halaman PDF.
+- **Mode stylus** (tombol pena di kiri atas, muncul di perangkat layar sentuh): hanya pen
+  yang menggambar, jari/telapak untuk geser & zoom.
+- **Install sebagai aplikasi** (tombol *Install* di kanan atas, atau menu ☰): bisa dibuka
+  offline setelah pernah dimuat. Di iPhone/iPad: Share → Add to Home Screen.
 - **Auto-save** tiap page ke IndexedDB (termasuk posisi zoom/scroll).
 - **Export / Import** (menu ☰):
   - *Export workspace…* → file `.vdraw` (semua page di workspace aktif)
   - *Backup all workspaces* → satu file `.vdraw` berisi semua workspace
   - *Import workspace…* → terima `.vdraw` (workspace/backup) atau `.excalidraw` (jadi page baru)
   - *Open* / *Save to…* bawaan Excalidraw tetap ada untuk satu page.
+
+## Kredit
+
+Dibuat oleh [Viery Nugroho](https://www.linkedin.com/in/vierynugroho).
+Dukung pengembangan lewat [Saweria](https://saweria.co/VieryNugroho).
 
 ## Struktur
 

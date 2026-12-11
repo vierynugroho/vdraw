@@ -1,6 +1,6 @@
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import type { SceneData } from "./store";
-import { uid } from "./store";
+import { savePdfSource, uid } from "./store";
 
 /** width of one PDF page on the canvas, in scene units */
 const PAGE_WIDTH = 1000;
@@ -15,6 +15,8 @@ export interface PdfPageMeta {
   text: string;
   /** original page size in PDF points, used when saving back to PDF */
   size: [number, number];
+  /** id of the stored original PDF (see savePdfSource) */
+  sourceId?: string;
 }
 
 export const isPdf = (file: File) =>
@@ -44,8 +46,11 @@ export async function pdfToScene(
   onProgress?: (done: number, total: number) => void,
 ): Promise<SceneData> {
   const pdfjs = await loadPdfjs();
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  // pdf.js transfers (detaches) the buffer it gets, so hand it a copy
+  const task = pdfjs.getDocument({ data: bytes.slice() });
   const doc = await task.promise;
+  const sourceId = uid();
   const name = file.name.replace(/\.pdf$/i, "");
   const total = doc.numPages;
 
@@ -90,7 +95,13 @@ export async function pdfToScene(
       status: "saved",
       locked: true,
       customData: {
-        vdrawPdf: { name, page: i, text, size: [base.width, base.height] } satisfies PdfPageMeta,
+        vdrawPdf: {
+          name,
+          page: i,
+          text,
+          size: [base.width, base.height],
+          sourceId,
+        } satisfies PdfPageMeta,
       },
     });
     skeletons.push({
@@ -101,12 +112,14 @@ export async function pdfToScene(
       fontSize: 16,
       strokeColor: "#adb5bd",
       locked: true,
+      customData: { vdrawPdfLabel: true },
     });
 
     y += height + PAGE_GAP;
     onProgress?.(i, total);
   }
   await task.destroy();
+  await savePdfSource(sourceId, bytes);
 
   // open fitted to the page width, at the top of the first page
   const vw = typeof window !== "undefined" ? window.innerWidth : 1400;

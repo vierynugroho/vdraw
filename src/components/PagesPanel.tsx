@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { type Meta, type SearchHit, searchAll } from "@/lib/store";
+import { AUTHOR_NAME, AUTHOR_URL, SUPPORT_URL } from "@/lib/site";
 import type { EditorActions } from "./Editor";
 import {
   ArchiveIcon,
@@ -320,6 +321,16 @@ export function PagesPanel({
         <p className="vdraw-hint">
           Saved automatically in this browser. Export a workspace (.vdraw) to move it to another
           device, then Import it there. Double-click a name to rename, drag pages to reorder.
+        </p>
+        <p className="vdraw-hint vdraw-panel-credit">
+          Made by{" "}
+          <a href={AUTHOR_URL} target="_blank" rel="noopener">
+            {AUTHOR_NAME}
+          </a>{" "}
+          ·{" "}
+          <a href={SUPPORT_URL} target="_blank" rel="noopener">
+            Support on Saweria
+          </a>
         </p>
       </div>
     </div>

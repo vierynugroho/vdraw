@@ -1,6 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
+import ServiceWorker from "@/components/ServiceWorker";
+import {
+  AUTHOR_NAME,
+  AUTHOR_URL,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/site";
 import "./globals.css";
 
 // favicon.ico, icon.svg, apple-icon.png, opengraph-image.png and twitter-image.png
@@ -17,7 +25,6 @@ export const metadata: Metadata = {
     "whiteboard",
     "online whiteboard",
     "free whiteboard",
-    "excalidraw alternative",
     "hand-drawn diagrams",
     "sketch",
     "annotate PDF",
@@ -27,8 +34,8 @@ export const metadata: Metadata = {
     "papan tulis online",
     "coret PDF",
   ],
-  authors: [{ name: "Viery Nugroho" }],
-  creator: "Viery Nugroho",
+  authors: [{ name: AUTHOR_NAME, url: AUTHOR_URL }],
+  creator: AUTHOR_NAME,
   category: "design",
   alternates: { canonical: "/" },
   openGraph: {
@@ -75,6 +82,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           {`window.EXCALIDRAW_ASSET_PATH = "/";`}
         </Script>
         {children}
+        <ServiceWorker />
       </body>
     </html>
   );
