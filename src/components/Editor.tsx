@@ -55,6 +55,7 @@ import {
   UploadIcon,
 } from "./icons";
 import { PagesPanel } from "./PagesPanel";
+import { useDialog } from "./Dialog";
 
 type Elements = readonly { id: string; type: string; isDeleted: boolean; fileId?: string | null }[];
 
@@ -121,6 +122,7 @@ export default function Editor() {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const { dialog, dialogElement } = useDialog(meta?.theme ?? "light");
 
   const libraryRef = useRef<readonly unknown[]>([]);
   const openSidebarRef = useRef<AppState["openSidebar"]>(null);
@@ -421,7 +423,18 @@ export default function Editor() {
       const m = metaRef.current!;
       const ws = m.workspaces.find((w) => w.id === id);
       if (!ws) return;
-      if (!confirm(`Delete workspace "${ws.name}" and its ${ws.pages.length} page(s)?`)) return;
+      const ok = await dialog.confirm({
+        title: "Delete workspace?",
+        message: (
+          <>
+            <b>{ws.name}</b> and its {ws.pages.length} page(s) will be permanently deleted from
+            this browser. Export it first if you want to keep a copy.
+          </>
+        ),
+        confirmLabel: "Delete workspace",
+        danger: true,
+      });
+      if (!ok) return;
       if (ws.pages.some((p) => p.id === pendingRef.current?.pageId)) pendingRef.current = null;
       await Promise.all(ws.pages.map((p) => deleteScene(p.id)));
       let rest = m.workspaces.filter((w) => w.id !== id);
@@ -477,10 +490,23 @@ export default function Editor() {
       const ws = m.workspaces.find((w) => w.id === wsId)!;
       const page = ws.pages.find((p) => p.id === pId)!;
       if (ws.pages.length <= 1) {
-        alert("A workspace needs at least one page.");
+        await dialog.alert({
+          title: "Can't delete this page",
+          message: "A workspace needs at least one page. Add another page first.",
+        });
         return;
       }
-      if (!confirm(`Delete page "${page.name}"?`)) return;
+      const ok = await dialog.confirm({
+        title: "Delete page?",
+        message: (
+          <>
+            <b>{page.name}</b> and everything drawn on it will be permanently deleted.
+          </>
+        ),
+        confirmLabel: "Delete page",
+        danger: true,
+      });
+      if (!ok) return;
       if (pendingRef.current?.pageId === pId) pendingRef.current = null;
       await deleteScene(pId);
       const idx = ws.pages.findIndex((p) => p.id === pId);
@@ -540,7 +566,15 @@ export default function Editor() {
       const api = apiRef.current;
       try {
         const total = await getPdfPageCount(file);
-        if (total > 80 && !confirm(`This PDF has ${total} pages. Importing may take a while. Continue?`)) return;
+        if (
+          total > 80 &&
+          !(await dialog.confirm({
+            title: "Large PDF",
+            message: `This PDF has ${total} pages. Importing may take a while and use a lot of browser storage.`,
+            confirmLabel: "Import anyway",
+          }))
+        )
+          return;
         await flush();
         const data = await pdfToScene(file, (done, n) =>
           api?.setToast({ message: `Importing PDF… ${done}/${n}`, duration: 60_000 }),
@@ -562,7 +596,10 @@ export default function Editor() {
       } catch (err) {
         console.error(err);
         api?.setToast(null);
-        alert("Could not read this PDF. It may be damaged or password protected.");
+        await dialog.alert({
+          title: "Couldn't open PDF",
+          message: "The file may be damaged or password protected.",
+        });
       }
     },
 
@@ -572,7 +609,10 @@ export default function Editor() {
       if (!api) return;
       const elements = api.getSceneElements();
       if (!elements.length) {
-        alert("This page is empty, nothing to save.");
+        await dialog.alert({
+          title: "Nothing to save",
+          message: "This page is empty. Draw something or import a PDF first.",
+        });
         return;
       }
       try {
@@ -593,7 +633,7 @@ export default function Editor() {
       } catch (err) {
         console.error(err);
         api.setToast(null);
-        alert("Could not create the PDF.");
+        await dialog.alert({ title: "Couldn't save PDF", message: "Please try again." });
       }
     },
 
@@ -610,7 +650,21 @@ export default function Editor() {
       try {
         const hasContent = api.getSceneElements().length > 0;
         const data = await loadFromBlob(file, api.getAppState(), api.getSceneElements());
-        if (hasContent && !confirm("Replace the content of this page with the opened file?")) return;
+        if (
+          hasContent &&
+          !(await dialog.confirm({
+            title: "Replace page content?",
+            message: (
+              <>
+                Opening <b>{file.name}</b> will replace everything on this page. Tip: use
+                Import workspace to add it as a new page instead.
+              </>
+            ),
+            confirmLabel: "Replace",
+            danger: true,
+          }))
+        )
+          return;
         api.addFiles(Object.values(data.files ?? {}));
         api.updateScene({
           elements: data.elements,
@@ -621,7 +675,10 @@ export default function Editor() {
         });
         api.setViewport({ target: data.elements.filter((e) => !e.isDeleted), fit: "scale-down" });
       } catch {
-        alert("Unsupported file. Open a .pdf, .vdraw, .excalidraw, or an Excalidraw PNG/SVG.");
+        await dialog.alert({
+          title: "Unsupported file",
+          message: "Open a .pdf, .vdraw, .excalidraw, or a PNG/SVG exported from Excalidraw.",
+        });
       }
     },
 
@@ -633,7 +690,10 @@ export default function Editor() {
       try {
         data = JSON.parse(await file.text());
       } catch {
-        alert("This file is not a valid vdraw / excalidraw file.");
+        await dialog.alert({
+          title: "Invalid file",
+          message: "This file is not a valid .vdraw or .excalidraw file.",
+        });
         return;
       }
       await flush();
@@ -670,7 +730,10 @@ export default function Editor() {
         return;
       }
 
-      alert("Unrecognized file. Expected a .vdraw workspace/backup, .excalidraw scene or .pdf.");
+      await dialog.alert({
+        title: "Unrecognized file",
+        message: "Expected a .vdraw workspace/backup, an .excalidraw scene, or a .pdf.",
+      });
     },
   };
 
@@ -711,6 +774,7 @@ export default function Editor() {
 
   return (
     <div className="vdraw-root">
+      {dialogElement}
       <Excalidraw
         key={scene.pageId}
         initialData={scene.initial}
