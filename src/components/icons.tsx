@@ -75,3 +75,24 @@ export const FolderIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2" />
   </svg>
 );
+
+export const HighlighterIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M9 15l-3 3v2h5l2-2" />
+    <path d="M9 15l7.5-7.5a2.1 2.1 0 0 1 3 3L12 18l-3-3z" />
+    <path d="M4 22h16" opacity=".5" />
+  </svg>
+);
+
+export const SearchIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-4-4" />
+  </svg>
+);
+
+export const CloseIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);

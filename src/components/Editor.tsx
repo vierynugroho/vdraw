@@ -2,17 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  CaptureUpdateAction,
   Excalidraw,
   Footer,
   MainMenu,
   Sidebar,
   WelcomeScreen,
   getSceneVersion,
+  newElementWith,
   serializeAsJSON,
 } from "@excalidraw/excalidraw";
 import type {
   AppState,
   BinaryFiles,
+  ExcalidrawImperativeAPI,
   ExcalidrawInitialDataState,
 } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
@@ -39,7 +42,14 @@ import {
   saveMeta,
   saveScene,
 } from "@/lib/store";
-import { ArchiveIcon, DownloadIcon, PagesIcon, PlusIcon, UploadIcon } from "./icons";
+import {
+  ArchiveIcon,
+  DownloadIcon,
+  HighlighterIcon,
+  PagesIcon,
+  PlusIcon,
+  UploadIcon,
+} from "./icons";
 import { PagesPanel } from "./PagesPanel";
 
 type Elements = readonly { id: string; type: string; isDeleted: boolean; fileId?: string | null }[];
@@ -58,6 +68,25 @@ interface LoadedScene {
 
 const SIDEBAR = "vdraw-pages";
 const SAVE_DELAY = 300;
+
+export const HL_COLORS = ["#ffd43b", "#69db7c", "#ff8787", "#74c0fc", "#da77f2"];
+const HL_OPACITY = 40;
+const HL_STROKE_WIDTH = 14;
+
+type ItemStyle = Pick<
+  AppState,
+  "currentItemStrokeColor" | "currentItemOpacity" | "currentItemStrokeVariability"
+>;
+
+const pickStyle = (a: AppState): ItemStyle => ({
+  currentItemStrokeColor: a.currentItemStrokeColor,
+  currentItemOpacity: a.currentItemOpacity,
+  currentItemStrokeVariability: a.currentItemStrokeVariability,
+});
+
+const isTypingTarget = (t: EventTarget | null) =>
+  t instanceof HTMLElement &&
+  (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 function toSceneData(p: Pending): SceneData {
   // keep only files referenced by live image elements of this page
@@ -87,12 +116,26 @@ export default function Editor() {
   const [docked, setDocked] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   const libraryRef = useRef<readonly unknown[]>([]);
   const openSidebarRef = useRef<AppState["openSidebar"]>(null);
   const pendingRef = useRef<Pending | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sigRef = useRef("");
+
+  // imperative api of the mounted canvas + element to reveal after a page loads (search)
+  const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
+  const focusRef = useRef<{ pageId: string; elementId: string } | null>(null);
+
+  // highlighter mode: freedraw with a translucent color, strokes widened when finished
+  const [highlighter, setHighlighter] = useState<{ on: boolean; color: string }>({
+    on: false,
+    color: HL_COLORS[0],
+  });
+  const hlRef = useRef(highlighter);
+  const hlPrevStyleRef = useRef<ItemStyle | null>(null);
+  const hlKnownRef = useRef<Set<string>>(new Set());
 
   // ---------- persistence ----------
 
@@ -138,6 +181,10 @@ export default function Editor() {
       // keep the active workspace expanded in the sidebar
       setExpanded((s) => (s.has(workspaceId) ? s : new Set(s).add(workspaceId)));
       sigRef.current = "";
+      // a fresh canvas starts with the normal pen, not the highlighter
+      hlRef.current = { ...hlRef.current, on: false };
+      hlPrevStyleRef.current = null;
+      setHighlighter(hlRef.current);
       setScene({ pageId, initial: buildInitial(data, next.theme) });
     },
     [buildInitial, commitMeta, flush],
@@ -175,11 +222,117 @@ export default function Editor() {
     };
   }, [flush]);
 
+  // ---------- search reveal ----------
+
+  const revealElement = useCallback((api: ExcalidrawImperativeAPI, elementId: string) => {
+    const el = api.getSceneElements().find((e) => e.id === elementId);
+    if (!el) return;
+    api.setViewport({ target: el, fit: "scale-down", animation: true });
+    api.selection.select([elementId]);
+  }, []);
+
+  const handleInitialize = useCallback(
+    (api: ExcalidrawImperativeAPI) => {
+      apiRef.current = api;
+      const f = focusRef.current;
+      if (f && f.pageId === metaRef.current?.activePageId) {
+        focusRef.current = null;
+        setTimeout(() => revealElement(api, f.elementId), 60);
+      }
+    },
+    [revealElement],
+  );
+
+  // ---------- highlighter ----------
+
+  const setHighlighterMode = useCallback((on: boolean, color = hlRef.current.color) => {
+    const api = apiRef.current;
+    if (!api) return;
+    const state = api.getAppState();
+    if (on) {
+      if (!hlRef.current.on) {
+        hlPrevStyleRef.current = pickStyle(state);
+        hlKnownRef.current = new Set(api.getSceneElements().map((e) => e.id));
+      }
+      api.updateScene({
+        appState: {
+          currentItemStrokeColor: color,
+          currentItemOpacity: HL_OPACITY,
+          currentItemStrokeVariability: "constant",
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      if (state.activeTool.type !== "freedraw") api.setActiveTool({ type: "freedraw" });
+    } else if (hlRef.current.on) {
+      if (hlPrevStyleRef.current) {
+        api.updateScene({
+          appState: hlPrevStyleRef.current,
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }
+      hlPrevStyleRef.current = null;
+    }
+    hlRef.current = { on, color };
+    setHighlighter(hlRef.current);
+  }, []);
+
+  const toggleHighlighter = useCallback(() => {
+    const on = !hlRef.current.on;
+    setHighlighterMode(on);
+    if (!on) apiRef.current?.setActiveTool({ type: "selection" });
+  }, [setHighlighterMode]);
+
+  // "M" toggles the highlighter (Excalidraw doesn't use it)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "m" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (isTypingTarget(e.target)) return;
+      if (apiRef.current?.getAppState().editingTextElement) return;
+      e.preventDefault();
+      toggleHighlighter();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleHighlighter]);
+
+  /** widens freshly finished highlighter strokes; returns true if the scene was updated */
+  const processHighlights = useCallback((elements: Elements, appState: AppState) => {
+    const api = apiRef.current;
+    if (!api || !hlRef.current.on) return false;
+    if (appState.activeTool.type !== "freedraw") {
+      // user picked another tool -> leave highlighter mode
+      setHighlighterMode(false);
+      return false;
+    }
+    const known = hlKnownRef.current;
+    const drawing = appState.newElement?.id;
+    const done = elements.filter(
+      (e) => e.type === "freedraw" && !e.isDeleted && !known.has(e.id) && e.id !== drawing,
+    );
+    if (!done.length) return false;
+    const ids = new Set(done.map((e) => e.id));
+    ids.forEach((id) => known.add(id));
+    api.updateScene({
+      elements: api.getSceneElements().map((e) =>
+        ids.has(e.id)
+          ? newElementWith(e, {
+              strokeWidth: HL_STROKE_WIDTH,
+              customData: { ...e.customData, vdrawHighlight: true },
+            })
+          : e,
+      ),
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    return true;
+  }, [setHighlighterMode]);
+
   const pageId = scene?.pageId;
   const handleChange = useCallback(
     (elements: Elements, appState: AppState, files: BinaryFiles) => {
       if (!pageId) return;
       openSidebarRef.current = appState.openSidebar;
+      // the scene update re-triggers onChange with the widened strokes
+      if (processHighlights(elements, appState)) return;
 
       const m = metaRef.current;
       if (m && appState.theme !== m.theme) commitMeta({ ...m, theme: appState.theme });
@@ -206,11 +359,16 @@ export default function Editor() {
       if (sig === sigRef.current) return;
       sigRef.current = sig;
 
-      pendingRef.current = { pageId, elements, appState, files };
+      // don't persist the highlighter colors as the page's default pen style
+      const persisted =
+        hlRef.current.on && hlPrevStyleRef.current
+          ? { ...appState, ...hlPrevStyleRef.current }
+          : appState;
+      pendingRef.current = { pageId, elements, appState: persisted, files };
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => void flush(), SAVE_DELAY);
     },
-    [pageId, commitMeta, flush],
+    [pageId, commitMeta, flush, processHighlights],
   );
 
   // ---------- derived ----------
@@ -233,9 +391,16 @@ export default function Editor() {
   );
 
   const actions = {
-    openPage: (wsId: string, pId: string) => {
-      if (pId !== metaRef.current?.activePageId) void openPage(wsId, pId);
+    openPage: (wsId: string, pId: string, focusElementId?: string) => {
+      if (pId === metaRef.current?.activePageId) {
+        if (focusElementId && apiRef.current) revealElement(apiRef.current, focusElementId);
+        return;
+      }
+      focusRef.current = focusElementId ? { pageId: pId, elementId: focusElementId } : null;
+      void openPage(wsId, pId);
     },
+
+    flush,
 
     createWorkspace: () => {
       const m = metaRef.current!;
@@ -423,11 +588,36 @@ export default function Editor() {
       <Excalidraw
         key={scene.pageId}
         initialData={scene.initial}
+        onInitialize={handleInitialize}
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         onChange={handleChange as any}
         onLibraryChange={(items) => void saveLibrary((libraryRef.current = items))}
         handleKeyboardGlobally
         name={`${activeWs.name} - ${activePage?.name ?? ""}`}
+        renderTopLeftUI={() => (
+          <div className="vdraw-hl">
+            <button
+              type="button"
+              className={`vdraw-hl-btn${highlighter.on ? " is-active" : ""}`}
+              title="Highlighter — M"
+              aria-pressed={highlighter.on}
+              onClick={toggleHighlighter}
+            >
+              <HighlighterIcon width={18} height={18} />
+            </button>
+            {highlighter.on &&
+              HL_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`vdraw-hl-swatch${c === highlighter.color ? " is-active" : ""}`}
+                  style={{ background: c }}
+                  title="Highlighter color"
+                  onClick={() => setHighlighterMode(true, c)}
+                />
+              ))}
+          </div>
+        )}
         renderTopRightUI={() => (
           <Sidebar.Trigger
             name={SIDEBAR}
@@ -505,7 +695,7 @@ export default function Editor() {
           <PagesPanel
             meta={meta}
             actions={actions}
-            ui={{ expanded, setExpanded, editing, setEditing }}
+            ui={{ expanded, setExpanded, editing, setEditing, query, setQuery }}
           />
         </Sidebar>
 
@@ -538,7 +728,8 @@ export default function Editor() {
 }
 
 export type EditorActions = {
-  openPage: (wsId: string, pId: string) => void;
+  openPage: (wsId: string, pId: string, focusElementId?: string) => void;
+  flush: () => Promise<void>;
   createWorkspace: () => string;
   renameWorkspace: (id: string, name: string) => void;
   deleteWorkspace: (id: string) => Promise<void>;

@@ -281,3 +281,131 @@
     max-width: 70vw;
   }
 }
+
+/* ---------- highlighter (top-left) ---------- */
+.vdraw-hl {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--border-radius-lg, 0.5rem);
+  background: var(--island-bg-color);
+  box-shadow: var(--shadow-island);
+  pointer-events: all;
+}
+.vdraw-hl-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-md, 0.375rem);
+  background: transparent;
+  color: var(--icon-fill-color, var(--text-primary-color));
+  cursor: pointer;
+}
+.vdraw-hl-btn:hover {
+  background: var(--button-hover-bg, var(--color-surface-high));
+}
+.vdraw-hl-btn.is-active {
+  background: var(--color-surface-primary-container, var(--color-primary-light));
+  color: var(--color-on-primary-container, var(--color-primary-darkest));
+}
+.vdraw-hl-swatch {
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  opacity: 0.85;
+}
+.vdraw-hl-swatch.is-active {
+  border-color: var(--text-primary-color);
+  opacity: 1;
+}
+
+/* ---------- search ---------- */
+.vdraw-search {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2.25rem;
+  padding: 0 0.25rem 0 0.625rem;
+  border: 1px solid var(--default-border-color);
+  border-radius: var(--border-radius-lg, 0.5rem);
+}
+.vdraw-search:focus-within {
+  border-color: var(--color-primary);
+}
+.vdraw-search-icon {
+  flex: none;
+  opacity: 0.5;
+}
+.vdraw-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary-color);
+  font: inherit;
+}
+.vdraw-search-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vdraw-search-count,
+.vdraw-search-empty {
+  padding: 0 0.375rem 0.25rem;
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+.vdraw-search-empty {
+  flex: 1;
+  padding-top: 0.5rem;
+}
+.vdraw-search-hit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: var(--border-radius-md, 0.375rem);
+  background: transparent;
+  color: var(--text-primary-color);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vdraw-search-hit:hover {
+  background: var(--button-hover-bg, var(--color-surface-high));
+}
+.vdraw-search-snippet {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vdraw-search-snippet mark {
+  background: #ffec99;
+  color: inherit;
+  border-radius: 2px;
+}
+.theme--dark .vdraw-search-snippet mark {
+  background: rgba(250, 176, 5, 0.45);
+}
+.vdraw-search-path {
+  font-size: 0.75rem;
+  opacity: 0.55;
+}
+.vdraw-search-hit.is-current .vdraw-search-path::after {
+  content: " · current";
+}

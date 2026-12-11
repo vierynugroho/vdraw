@@ -157,3 +157,72 @@ export function pickFile(accept: string): Promise<File | null> {
     input.click();
   });
 }
+
+// ---------- search ----------
+
+export interface SearchHit {
+  workspaceId: string;
+  workspaceName: string;
+  pageId: string;
+  pageName: string;
+  /** element to reveal; undefined when the page name itself matched */
+  elementId?: string;
+  kind: "page" | "text" | "frame";
+  snippet: string;
+}
+
+type SearchableElement = {
+  id: string;
+  type: string;
+  isDeleted?: boolean;
+  text?: string;
+  originalText?: string;
+  name?: string | null;
+};
+
+function snippetAround(text: string, idx: number, len: number, radius = 36) {
+  const start = Math.max(0, idx - radius);
+  const end = Math.min(text.length, idx + len + radius);
+  return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`
+    .replace(/\s+/g, " ");
+}
+
+/** Searches page names, text elements and frame names across every workspace. */
+export async function searchAll(meta: Meta, query: string, limit = 100): Promise<SearchHit[]> {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const hits: SearchHit[] = [];
+  for (const ws of meta.workspaces) {
+    for (const page of ws.pages) {
+      const base = {
+        workspaceId: ws.id,
+        workspaceName: ws.name,
+        pageId: page.id,
+        pageName: page.name,
+      };
+      if (page.name.toLowerCase().includes(q) || ws.name.toLowerCase().includes(q)) {
+        hits.push({ ...base, kind: "page", snippet: page.name });
+      }
+      const scene = await loadScene(page.id);
+      for (const el of (scene?.elements ?? []) as SearchableElement[]) {
+        if (el.isDeleted) continue;
+        const text =
+          el.type === "text"
+            ? (el.originalText ?? el.text ?? "")
+            : el.type === "frame" || el.type === "magicframe"
+              ? (el.name ?? "")
+              : "";
+        const idx = text.toLowerCase().indexOf(q);
+        if (idx < 0) continue;
+        hits.push({
+          ...base,
+          elementId: el.id,
+          kind: el.type === "text" ? "text" : "frame",
+          snippet: snippetAround(text, idx, q.length),
+        });
+        if (hits.length >= limit) return hits;
+      }
+    }
+  }
+  return hits;
+}

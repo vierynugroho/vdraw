@@ -18,6 +18,13 @@ npm run build && npm start
 - **Workspace & page**: tombol nama workspace di kanan atas membuka sidebar
   (buat / rename (double-click) / hapus / duplikat / drag untuk urutkan page).
   Tab page di bagian bawah untuk pindah page cepat dan `+` untuk page baru.
+- **Coret-coret**: pen (`P`) untuk menulis/menggambar bebas, lengkap dengan pressure.
+- **Highlighter** (tombol stabilo di kiri atas atau tombol `M`): stabilo transparan
+  dengan 5 warna, otomatis kembali ke pen normal saat ganti tool.
+- **Search**:
+  - `Cmd/Ctrl+F` (*Find on canvas*) cari teks di page yang sedang dibuka.
+  - Kolom *Search all pages…* di sidebar mencari nama page, teks, dan nama frame di
+    **semua workspace**; klik hasil untuk lompat ke page dan elemennya.
 - **Auto-save** tiap page ke IndexedDB (termasuk posisi zoom/scroll).
 - **Export / Import** (menu ☰):
   - *Export workspace…* → file `.vdraw` (semua page di workspace aktif)

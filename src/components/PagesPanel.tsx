@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Meta } from "@/lib/store";
+import { type Meta, type SearchHit, searchAll } from "@/lib/store";
 import type { EditorActions } from "./Editor";
 import {
   ArchiveIcon,
   ChevronIcon,
+  CloseIcon,
   CopyIcon,
   DownloadIcon,
   EditIcon,
   FolderIcon,
   PlusIcon,
+  SearchIcon,
   TrashIcon,
   UploadIcon,
 } from "./icons";
@@ -49,6 +51,74 @@ function InlineEdit({
   );
 }
 
+function Highlight({ text, query }: { text: string; query: string }) {
+  const i = text.toLowerCase().indexOf(query.trim().toLowerCase());
+  if (i < 0 || !query.trim()) return <>{text}</>;
+  const n = query.trim().length;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark>{text.slice(i, i + n)}</mark>
+      {text.slice(i + n)}
+    </>
+  );
+}
+
+function SearchResults({
+  meta,
+  query,
+  actions,
+}: {
+  meta: Meta;
+  query: string;
+  actions: EditorActions;
+}) {
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      await actions.flush(); // include unsaved edits of the current page
+      const r = await searchAll(meta, query);
+      if (!cancelled) setHits(r);
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+    // re-run when the query or the workspace structure changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, meta.workspaces]);
+
+  if (!hits) return <div className="vdraw-search-empty">Searching…</div>;
+  if (!hits.length) return <div className="vdraw-search-empty">No results for “{query}”</div>;
+
+  return (
+    <div className="vdraw-search-results">
+      <div className="vdraw-search-count">
+        {hits.length}
+        {hits.length >= 100 ? "+" : ""} result{hits.length === 1 ? "" : "s"}
+      </div>
+      {hits.map((h, i) => (
+        <button
+          key={`${h.pageId}-${h.elementId ?? "page"}-${i}`}
+          type="button"
+          className={`vdraw-search-hit${h.pageId === meta.activePageId ? " is-current" : ""}`}
+          onClick={() => actions.openPage(h.workspaceId, h.pageId, h.elementId)}
+        >
+          <span className="vdraw-search-snippet">
+            <Highlight text={h.snippet} query={query} />
+          </span>
+          <span className="vdraw-search-path">
+            {h.kind === "frame" ? "Frame · " : h.kind === "page" ? "Page · " : ""}
+            {h.workspaceName} / {h.pageName}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function IconBtn({
   title,
   onClick,
@@ -81,6 +151,8 @@ export interface PanelUIState {
   setExpanded: React.Dispatch<React.SetStateAction<Set<string>>>;
   editing: string | null;
   setEditing: (id: string | null) => void;
+  query: string;
+  setQuery: (q: string) => void;
 }
 
 export function PagesPanel({
@@ -94,6 +166,7 @@ export function PagesPanel({
 }) {
   const { expanded, setExpanded, editing, setEditing } = ui;
   const [dragId, setDragId] = useState<string | null>(null);
+  const { query, setQuery } = ui;
 
   const toggle = (id: string) =>
     setExpanded((s) => {
@@ -114,6 +187,28 @@ export function PagesPanel({
         </button>
       </div>
 
+      <div className="vdraw-search">
+        <SearchIcon className="vdraw-search-icon" />
+        <input
+          className="vdraw-search-input"
+          placeholder="Search all pages…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Escape") setQuery("");
+          }}
+        />
+        {query && (
+          <button type="button" className="vdraw-icon-btn" title="Clear" onClick={() => setQuery("")}>
+            <CloseIcon />
+          </button>
+        )}
+      </div>
+
+      {query.trim() ? (
+        <SearchResults meta={meta} query={query} actions={actions} />
+      ) : (
       <div className="vdraw-tree">
         {meta.workspaces.map((ws) => {
           const isOpen = expanded.has(ws.id);
@@ -216,6 +311,7 @@ export function PagesPanel({
           );
         })}
       </div>
+      )}
 
       <div className="vdraw-panel-footer">
         <button type="button" className="vdraw-btn" onClick={() => void actions.backupAll()}>
