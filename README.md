@@ -51,7 +51,7 @@ set env `NEXT_PUBLIC_SITE_URL=https://domainkamu.com`.
 
 ## Kredit
 
-Dibuat oleh [Viery Nugroho](https://www.linkedin.com/in/vierynugroho).
+Dibuat oleh [Viery Nugroho](https://www.linkedin.com/in/viery-nugroho/).
 Dukung pengembangan lewat [Saweria](https://saweria.co/VieryNugroho).
 
 ## Struktur

@@ -18,5 +18,5 @@ export const SITE_URL = (
 export const THEME_COLOR = "#6965db";
 
 export const AUTHOR_NAME = "Viery Nugroho";
-export const AUTHOR_URL = "https://www.linkedin.com/in/vierynugroho";
+export const AUTHOR_URL = "https://www.linkedin.com/in/viery-nugroho/";
 export const SUPPORT_URL = "https://saweria.co/VieryNugroho";
